@@ -1,7 +1,9 @@
 package attendance
 
 import (
+	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -51,6 +53,45 @@ func TestInsertAttendance(t *testing.T) {
 	}
 	if _, err = log(member, dojo); err != nil {
 		t.Fatalf("after reject: %v", err)
+	}
+}
+
+// The advisory lock serializes simultaneous inserts for one member and dojo:
+// exactly one wins, the rest get ErrDuplicate. A first insert sits on the
+// lock uncommitted; the second must wait for it and then see its row.
+func TestInsertAttendanceConcurrent(t *testing.T) {
+	db := setupTestDB(t)
+	member, _ := seedMember(t, db, types.RoleUser)
+	req := &LogRequest{Dojo: "Tenkei Race", Instructor: "Sensei A"}
+
+	first, err := db.BeginTx(t.Context(), &sql.TxOptions{})
+	if err != nil {
+		t.Fatalf("begin first: %v", err)
+	}
+	defer first.Rollback()
+	lockKey := fmt.Sprintf("%d:%s", member, req.Dojo)
+	if _, err = first.NewRaw(`SELECT pg_advisory_xact_lock(hashtext(?))`, lockKey).Exec(t.Context()); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	if _, err = first.NewRaw(`INSERT INTO attendance (user_id, dojo, instructor) VALUES (?, ?, ?)`, member, req.Dojo, req.Instructor).Exec(t.Context()); err != nil {
+		t.Fatalf("seed first row: %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := insertAttendance(t.Context(), db, member, req)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("second insert did not wait for the first: err = %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err = first.Commit(); err != nil {
+		t.Fatalf("commit first: %v", err)
+	}
+	if err = <-done; !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("after the first commit: err = %v, want ErrDuplicate", err)
 	}
 }
 

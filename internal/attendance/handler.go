@@ -16,7 +16,7 @@ import (
 
 // handleInstructors handles GET /v1/attendance/instructors — the roster the
 // log dialog offers. Dojos without rows are simply absent from the per-dojo
-// map; the client offers All (dojo ”) + the dojo's own names, and treats an
+// map; the client offers All (dojo = "") + the dojo's own names, and treats an
 // empty result as "no instructors listed yet".
 func (s *attendanceService) handleInstructors(w http.ResponseWriter, r *http.Request) {
 	roster, err := listInstructors(r.Context(), s.db)

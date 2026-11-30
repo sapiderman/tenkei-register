@@ -37,13 +37,7 @@ func clampPage(page, size int) (int, int) {
 	return page, size
 }
 
-// insertAttendance writes the member's entry and returns the stored row. The
-// duplicate guard (same member, same dojo, not rejected, last 10 minutes)
-// runs inside the INSERT, so the happy path is one round-trip; zero rows
-// inserted is ErrDuplicate. Two identical requests racing in the same
-// instant can both pass NOT EXISTS under READ COMMITTED — the per-user rate
-// limit and the UI's disabled button cover that window.
-// listInstructors reads the instructors table. A row with dojo ” teaches at
+// listInstructors reads the instructors table. A row with dojo "" teaches at
 // every dojo and lands in All; dojos without rows are absent from Instructors.
 func listInstructors(ctx context.Context, db *bun.DB) (InstructorRoster, error) {
 	var rows []struct {
@@ -64,7 +58,28 @@ func listInstructors(ctx context.Context, db *bun.DB) (InstructorRoster, error) 
 	return roster, nil
 }
 
+// insertAttendance writes the member's entry and returns the stored row. The
+// duplicate guard (same member, same dojo, not rejected, last 10 minutes)
+// runs inside the INSERT, so zero rows inserted is ErrDuplicate. A
+// transaction-scoped advisory lock on (member, dojo) is taken first, so two
+// simultaneous requests serialize: the second sees the first one's row and
+// gets ErrDuplicate instead of writing a duplicate.
 func insertAttendance(ctx context.Context, db *bun.DB, userID int64, req *LogRequest) (*types.Attendance, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("begin attendance insert: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	if _, err = tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtext(?))`, fmt.Sprintf("%d:%s", userID, req.Dojo)).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("lock attendance insert: %w", err)
+	}
+
 	rec := &types.Attendance{
 		UserID:            userID,
 		Dojo:              req.Dojo,
@@ -73,7 +88,7 @@ func insertAttendance(ctx context.Context, db *bun.DB, userID int64, req *LogReq
 		Longitude:         req.Longitude,
 		LocationAccuracyM: req.LocationAccuracyM,
 	}
-	err := db.NewRaw(`
+	err = tx.NewRaw(`
 		INSERT INTO attendance (user_id, dojo, instructor, latitude, longitude, location_accuracy_m)
 		SELECT ?, ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (
@@ -91,6 +106,10 @@ func insertAttendance(ctx context.Context, db *bun.DB, userID int64, req *LogReq
 	if err != nil {
 		return nil, fmt.Errorf("insert attendance: %w", err)
 	}
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit attendance insert: %w", err)
+	}
+	committed = true
 	return rec, nil
 }
 

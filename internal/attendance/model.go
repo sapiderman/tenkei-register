@@ -63,7 +63,7 @@ type AdminListResponse struct {
 }
 
 // InstructorRoster is the GET /v1/attendance/instructors body. All holds the
-// instructors whose dojo is ” (teaches everywhere); Instructors groups the
+// instructors whose dojo is "" (teaches everywhere); Instructors groups the
 // dojo-specific ones. The client offers sorted unique All + Instructors[dojo].
 type InstructorRoster struct {
 	All         []string            `json:"all"`
