@@ -41,7 +41,7 @@ func (s *attendanceService) handleLog(w http.ResponseWriter, r *http.Request) {
 	req.Dojo = strings.TrimSpace(req.Dojo)
 	req.Instructor = strings.TrimSpace(req.Instructor)
 	if err := s.validate.Struct(req); err != nil {
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "dojo and instructor are required"})
+		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "dojo and instructor are required and must not exceed 255 characters"})
 		return
 	}
 	if err := validateLocation(&req); err != nil {
@@ -78,6 +78,11 @@ func validateLocation(req *LogRequest) error {
 	}
 	if req.Latitude != nil && (*req.Latitude < -90 || *req.Latitude > 90 || *req.Longitude < -180 || *req.Longitude > 180) {
 		return errors.New("latitude or longitude is out of range")
+	}
+	// Accuracy without a coordinate pair cannot describe a location; the
+	// table's CHECKs do not catch this shape, so reject it here.
+	if req.LocationAccuracyM != nil && req.Latitude == nil {
+		return errors.New("location_accuracy_m requires latitude and longitude")
 	}
 	if req.LocationAccuracyM != nil && *req.LocationAccuracyM < 0 {
 		return errors.New("location_accuracy_m must not be negative")

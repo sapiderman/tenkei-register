@@ -83,6 +83,8 @@ func TestHandleLog(t *testing.T) {
 		{"latitude without longitude", fmt.Sprintf(`{"dojo":%q,"instructor":"A","latitude":1}`, dojo+" 4"), http.StatusBadRequest, false},
 		{"longitude out of range", fmt.Sprintf(`{"dojo":%q,"instructor":"A","latitude":1,"longitude":200}`, dojo+" 5"), http.StatusBadRequest, false},
 		{"negative accuracy", fmt.Sprintf(`{"dojo":%q,"instructor":"A","latitude":1,"longitude":2,"location_accuracy_m":-1}`, dojo+" 6"), http.StatusBadRequest, false},
+		{"accuracy without location", fmt.Sprintf(`{"dojo":%q,"instructor":"A","location_accuracy_m":25}`, dojo+" 8"), http.StatusBadRequest, false},
+		{"dojo over 255 chars", fmt.Sprintf(`{"dojo":%q,"instructor":"A"}`, strings.Repeat("x", 256)), http.StatusBadRequest, false},
 		{"unknown field", fmt.Sprintf(`{"dojo":%q,"instructor":"A","role":"admin"}`, dojo+" 7"), http.StatusBadRequest, false},
 	}
 	for _, tc := range tests {
