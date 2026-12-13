@@ -1,6 +1,6 @@
 # Tenkei Register Backend
 
-**Repo**: `sapiderman/tenkei-register` | **Language**: Go 1.27.3 | **License**: MIT
+**Repo**: `sapiderman/tenkei-register` | **Language**: Go 1.27.5 | **License**: MIT
 
 ## AI Rules
 
@@ -170,7 +170,7 @@ Viper merges: env vars (`TENKEI_` prefix) > `config.yaml` > compiled defaults. `
 | `TENKEI_SERVER_TURNSTILE_ENABLED` | `true` | Toggle Turnstile verification |
 | `TENKEI_SERVER_READ_HEADER_TIMEOUT` | `5s` | Prevent Slowloris attacks |
 | `TENKEI_SERVER_LOG_LEVEL` | `info` | zerolog global level (debug logs every SQL statement) |
-| `TENKEI_SERVER_VERSION` | `0.5.0-20261126` | Reported in startup log. Bump on every change — see AI Rule 9. |
+| `TENKEI_SERVER_VERSION` | `0.5.1-20261212` | Reported in startup log. Bump on every change — see AI Rule 9. |
 | `TENKEI_RESEND_API_KEY` | — | Resend API key. **Required in production when the mailer is enabled** — the app refuses to start without it (silent no-mail production is worse). Absent + non-production → LogMailer (emails render to logs). |
 | `TENKEI_MAILER_ENABLED` | `true` | Toggle registration emails without touching the API key secret (incident kill-switch). |
 | `TENKEI_MAILER_FROM` | `Tenkei <no-reply@tenkeiaikidojo.org>` | From address for all emails. |
